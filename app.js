@@ -21,7 +21,8 @@
     eyeOff: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`,
     copy: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`,
     edit: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`,
-    trash: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`
+    trash: `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`,
+    chevronDown: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`
   };
 
   // アプリ状態（復号済みデータはロック解除中のみメモリに保持）
@@ -31,6 +32,7 @@
     vaultSalt: null,
     vaultIterations: PBKDF2_ITERATIONS,
     entries: [],
+    expandedIds: new Set(),
     revealedIds: new Set(),
     searchQuery: "",
     pendingConfirm: null,
@@ -490,6 +492,7 @@
     state.vaultKey = null;
     state.vaultSalt = null;
     state.entries = [];
+    state.expandedIds.clear();
     state.revealedIds.clear();
     state.searchQuery = "";
 
@@ -537,6 +540,7 @@
         state.vaultSalt = salt;
         state.vaultIterations = PBKDF2_ITERATIONS;
         state.entries = [];
+        state.expandedIds.clear();
         state.revealedIds.clear();
 
         await persistVault();
@@ -567,6 +571,7 @@
       state.vaultSalt = decrypted.salt;
       state.vaultIterations = decrypted.iterations;
       state.entries = decrypted.entries;
+      state.expandedIds.clear();
       state.revealedIds.clear();
 
       openVaultScreen();
@@ -700,6 +705,7 @@
       state.vaultSalt = decrypted.salt;
       state.vaultIterations = decrypted.iterations;
       state.entries = decrypted.entries;
+      state.expandedIds.clear();
       state.revealedIds.clear();
       state.searchQuery = "";
 
@@ -749,48 +755,52 @@
   }
 
   function buildEntryCard(entry) {
+    const isExpanded = state.expandedIds.has(entry.id);
+    const detailsId = `entry-details-${entry.id}`;
+
     const card = document.createElement("article");
     card.className = "entry-card";
+    if (isExpanded) {
+      card.classList.add("is-expanded");
+    }
     card.dataset.entryId = entry.id;
 
-    // カードヘッダー
-    const header = document.createElement("div");
-    header.className = "entry-card-header";
+    // アコーディオン開閉ヘッダー（初期状態はサービス名と開閉アイコンのみ表示）
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "entry-accordion-trigger";
+    trigger.setAttribute("aria-expanded", String(isExpanded));
+    trigger.setAttribute("aria-controls", detailsId);
 
-    const serviceWrap = document.createElement("div");
+    const serviceWrap = document.createElement("span");
     serviceWrap.className = "entry-service-wrap";
 
-    const avatar = document.createElement("div");
+    const avatar = document.createElement("span");
     avatar.className = "entry-avatar";
     avatar.setAttribute("aria-hidden", "true");
     avatar.textContent = (entry.service.trim().charAt(0) || "？").toUpperCase();
 
-    const title = document.createElement("h2");
+    const title = document.createElement("span");
     title.className = "entry-service";
     title.textContent = entry.service;
 
     serviceWrap.append(avatar, title);
 
-    const cardActions = document.createElement("div");
-    cardActions.className = "entry-card-actions";
-    cardActions.append(
-      createChipButton({
-        iconHtml: ICONS.edit,
-        text: "編集",
-        ariaLabel: `${entry.service}を編集`,
-        onClick: () => openEntryModal(entry)
-      }),
-      createChipButton({
-        iconHtml: ICONS.trash,
-        text: "削除",
-        ariaLabel: `${entry.service}を削除`,
-        extraClass: "chip-btn-danger",
-        onClick: () => promptDeleteEntry(entry)
-      })
-    );
+    const chevron = document.createElement("span");
+    chevron.className = "entry-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    chevron.innerHTML = ICONS.chevronDown;
 
-    header.append(serviceWrap, cardActions);
-    card.appendChild(header);
+    trigger.append(serviceWrap, chevron);
+    card.appendChild(trigger);
+
+    // 詳細エリア（クリックで展開）
+    const details = document.createElement("div");
+    details.id = detailsId;
+    details.className = "entry-details";
+    if (!isExpanded) {
+      details.classList.add("hidden");
+    }
 
     // 項目グリッド（ユーザー名・パスワード）
     const fields = document.createElement("div");
@@ -857,32 +867,33 @@
     const passActions = document.createElement("div");
     passActions.className = "entry-field-actions";
 
+    function setPasswordRevealed(revealed) {
+      const iconWrap = toggleBtn.firstElementChild;
+      const labelSpan = toggleBtn.lastElementChild;
+      if (revealed) {
+        state.revealedIds.add(entry.id);
+        passValue.textContent = entry.password;
+        passValue.classList.add("is-revealed");
+        if (iconWrap) iconWrap.innerHTML = ICONS.eyeOff;
+        if (labelSpan) labelSpan.textContent = "隠す";
+        toggleBtn.setAttribute("aria-label", "パスワードを非表示");
+        toggleBtn.title = "パスワードを非表示";
+      } else {
+        state.revealedIds.delete(entry.id);
+        passValue.textContent = MASKED_PASSWORD;
+        passValue.classList.remove("is-revealed");
+        if (iconWrap) iconWrap.innerHTML = ICONS.eye;
+        if (labelSpan) labelSpan.textContent = "表示";
+        toggleBtn.setAttribute("aria-label", "パスワードを表示");
+        toggleBtn.title = "パスワードを表示";
+      }
+    }
+
     const toggleBtn = createChipButton({
       iconHtml: isRevealed ? ICONS.eyeOff : ICONS.eye,
       text: isRevealed ? "隠す" : "表示",
       ariaLabel: isRevealed ? "パスワードを非表示" : "パスワードを表示",
-      onClick: () => {
-        const nowRevealed = !state.revealedIds.has(entry.id);
-        const iconWrap = toggleBtn.firstElementChild;
-        const labelSpan = toggleBtn.lastElementChild;
-        if (nowRevealed) {
-          state.revealedIds.add(entry.id);
-          passValue.textContent = entry.password;
-          passValue.classList.add("is-revealed");
-          if (iconWrap) iconWrap.innerHTML = ICONS.eyeOff;
-          if (labelSpan) labelSpan.textContent = "隠す";
-          toggleBtn.setAttribute("aria-label", "パスワードを非表示");
-          toggleBtn.title = "パスワードを非表示";
-        } else {
-          state.revealedIds.delete(entry.id);
-          passValue.textContent = MASKED_PASSWORD;
-          passValue.classList.remove("is-revealed");
-          if (iconWrap) iconWrap.innerHTML = ICONS.eye;
-          if (labelSpan) labelSpan.textContent = "表示";
-          toggleBtn.setAttribute("aria-label", "パスワードを表示");
-          toggleBtn.title = "パスワードを表示";
-        }
-      }
+      onClick: () => setPasswordRevealed(!state.revealedIds.has(entry.id))
     });
 
     const copyPassBtn = createChipButton({
@@ -897,7 +908,7 @@
     passField.append(passLabel, passRow);
 
     fields.append(userField, passField);
-    card.appendChild(fields);
+    details.appendChild(fields);
 
     // メモ欄（任意）
     if (entry.memo && entry.memo.trim().length > 0) {
@@ -913,8 +924,45 @@
       memoText.textContent = entry.memo;
 
       memoBox.append(memoLabel, memoText);
-      card.appendChild(memoBox);
+      details.appendChild(memoBox);
     }
+
+    // 編集・削除ボタン（詳細パネル内に配置）
+    const cardActions = document.createElement("div");
+    cardActions.className = "entry-card-actions";
+    cardActions.append(
+      createChipButton({
+        iconHtml: ICONS.edit,
+        text: "編集",
+        ariaLabel: `${entry.service}を編集`,
+        onClick: () => openEntryModal(entry)
+      }),
+      createChipButton({
+        iconHtml: ICONS.trash,
+        text: "削除",
+        ariaLabel: `${entry.service}を削除`,
+        extraClass: "chip-btn-danger",
+        onClick: () => promptDeleteEntry(entry)
+      })
+    );
+    details.appendChild(cardActions);
+
+    card.appendChild(details);
+
+    // サービス名クリックで詳細を開閉
+    trigger.addEventListener("click", () => {
+      const nowExpanded = !state.expandedIds.has(entry.id);
+      if (nowExpanded) {
+        state.expandedIds.add(entry.id);
+      } else {
+        state.expandedIds.delete(entry.id);
+        // 閉じたらパスワード表示も安全のため伏せ字に戻す
+        setPasswordRevealed(false);
+      }
+      card.classList.toggle("is-expanded", nowExpanded);
+      trigger.setAttribute("aria-expanded", String(nowExpanded));
+      details.classList.toggle("hidden", !nowExpanded);
+    });
 
     return card;
   }
@@ -1070,6 +1118,7 @@
       onConfirm: async () => {
         const previousEntries = [...state.entries];
         state.entries = state.entries.filter((item) => item.id !== entry.id);
+        state.expandedIds.delete(entry.id);
         state.revealedIds.delete(entry.id);
         try {
           await persistVault();
